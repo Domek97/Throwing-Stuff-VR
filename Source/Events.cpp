@@ -32,8 +32,8 @@ RE::BSEventNotifyControl ObjectEventSink::ProcessEvent(const RE::TESHitEvent* ev
         }
         #ifdef _DEBUG
         else {
-            logger::info("hitcheck not set. source {}, target {}, type {}", sourceForm->GetName(),
-                            event->target->GetName(), sourceForm->GetFormType());
+            logger::info("hitcheck not set. sourceID {:08X}, targetID {:08X}",
+                         event->source, event->target ? event->target->GetFormID() : 0);
         }
         #endif
         // if the player hits with a spell, we want the aoe to explode items too. OnDestructionChanged only
