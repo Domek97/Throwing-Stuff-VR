@@ -21,7 +21,13 @@ add_commonlibsse_plugin(${PROJECT_NAME}
         Source/Functions.cpp
 )
 target_compile_features(${PROJECT_NAME} PRIVATE cxx_std_23)
-target_compile_options(${PROJECT_NAME} PRIVATE /utf-8)
+target_compile_options(${PROJECT_NAME} PRIVATE
+    /utf-8
+    "$<$<CONFIG:Release>:/Zi>"
+)
+target_link_options(${PROJECT_NAME} PRIVATE
+    "$<$<CONFIG:Release>:/DEBUG:FULL>"
+)
 target_include_directories(${PROJECT_NAME} PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/Include"
     "${CMAKE_CURRENT_SOURCE_DIR}/Source"
