@@ -99,3 +99,7 @@ The MCM Papyrus package must register `_SOL_NativeScript` and call
 `SetValue(index, value)` with indices 1–7 in the same order. Missing globals
 are logged by exact EditorID and gameplay processing remains disabled. Invalid
 indices are ignored with a warning.
+
+See [`docs/ASSET_COMPATIBILITY.md`](docs/ASSET_COMPATIBILITY.md) for the
+required ESP layout and [`docs/TESTING.md`](docs/TESTING.md) for the Skyrim VR
+regression matrix.
