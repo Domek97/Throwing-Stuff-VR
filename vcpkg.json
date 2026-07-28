@@ -3,7 +3,6 @@
     "name": "throwing-stuff-vr",
     "version-string": "2.0.1",
     "dependencies": [
-      "commonlibsse-ng-vr",
-      "simpleini"
+      "commonlibsse-ng-vr"
     ]
 }

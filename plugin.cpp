@@ -16,10 +16,15 @@ SKSEPluginLoad(const SKSE::LoadInterface* skse) {
     eventSourceHolder->AddEventSink<RE::TESDestructionStageChangedEvent>(eventSink);
     
     SKSE::GetMessagingInterface()->RegisterListener([](SKSE::MessagingInterface::Message* message) {
+        if (!message) {
+            return;
+        }
+
         if (message->type == SKSE::MessagingInterface::kDataLoaded) {
             Config::InitValues();
-            logger::info("finish init");
-        } else if (message->type == SKSE::MessagingInterface::kPostLoadGame) {
+            logger::info("Finished resolving data");
+        } else if (message->type == SKSE::MessagingInterface::kPostLoadGame ||
+                   message->type == SKSE::MessagingInterface::kNewGame) {
             Config::LoadGlobals();
         }
     });

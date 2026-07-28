@@ -78,3 +78,23 @@ build-info.txt
 ```
 
 The original mod remains required for its ESP, MCM, scripts, and assets.
+
+## MCM integration contract
+
+The DLL reads the following `TESGlobal` EditorIDs after both new-game creation
+and saved-game load:
+
+```text
+_SOL_preventingHits
+_SOL_onlyPlayerHits
+_SOL_chainExplosions
+_SOL_potionChainExplosions
+_SOL_followersGetAngry
+_SOL_breakingIsCrime
+_SOL_breakingDispelsInvis
+```
+
+The MCM Papyrus package must register `_SOL_NativeScript` and call
+`SetValue(index, value)` with indices 1–7 in the same order. Missing globals
+are logged by exact EditorID and gameplay processing remains disabled. Invalid
+indices are ignored with a warning.
