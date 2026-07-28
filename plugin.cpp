@@ -21,10 +21,12 @@ SKSEPluginLoad(const SKSE::LoadInterface* skse) {
         }
 
         if (message->type == SKSE::MessagingInterface::kDataLoaded) {
+            Functions::ClearEventState();
             Config::InitValues();
             logger::info("Finished resolving data");
         } else if (message->type == SKSE::MessagingInterface::kPostLoadGame ||
                    message->type == SKSE::MessagingInterface::kNewGame) {
+            Functions::ClearEventState();
             Config::LoadGlobals();
         }
     });

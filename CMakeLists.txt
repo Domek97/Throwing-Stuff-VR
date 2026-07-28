@@ -2,6 +2,8 @@
 # If you use CMake features from higher versions, update this to match.
 cmake_minimum_required(VERSION 3.25)
 
+set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+
 # Set your project name. This will be the name of your SKSE .dll file.
 project(ThrowingStuffVR VERSION 2.0.1 LANGUAGES CXX)
 
@@ -19,6 +21,7 @@ add_commonlibsse_plugin(${PROJECT_NAME}
         Source/Functions.cpp
 )
 target_compile_features(${PROJECT_NAME} PRIVATE cxx_std_23)
+target_compile_options(${PROJECT_NAME} PRIVATE /utf-8)
 target_include_directories(${PROJECT_NAME} PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/Include"
     "${CMAKE_CURRENT_SOURCE_DIR}/Source"

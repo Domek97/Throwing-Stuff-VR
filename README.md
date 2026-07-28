@@ -17,14 +17,15 @@ does not claim Skyrim SE or AE compatibility.
 ## Build requirements
 
 - Windows 10 or 11
-- Visual Studio 2022 with **Desktop development with C++**
+- Visual Studio 2022 with **Desktop development with C++** and the v143 toolset
 - CMake 3.25 or newer
 - Git
 - vcpkg
 
 The dependency revisions are pinned by `vcpkg-configuration.json`. Do not edit
 headers under `vcpkg_installed`; a clean build must work without modifying
-generated dependency files.
+generated dependency files. The repository-owned triplet pins vcpkg and the
+plugin to the same v143 compiler and static C runtime.
 
 ## Clean configure and build
 
