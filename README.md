@@ -1,16 +1,80 @@
 # More Interactive Objects - Throwing Stuff VR
 
-SKSE plugin porting Solus200's `More Interactive Objects - Throwing Stuff` to Skyrim VR
+SKSE plugin porting Solus200's **More Interactive Objects - Throwing Stuff** to
+Skyrim VR.
 
-## Requirements
-- [Visual Studio 2022](https://visualstudio.microsoft.com/) (_the free Community edition_)
-- [`vcpkg`](https://github.com/microsoft/vcpkg)
-  - 1. Clone the repository using git OR [download it as a .zip](https://github.com/microsoft/vcpkg/archive/refs/heads/master.zip)
-  - 2. Go into the `vcpkg` folder and double-click on `bootstrap-vcpkg.bat`
-  - 3. Edit your system or user Environment Variables and add a new one:
-    - Name: `VCPKG_ROOT`  
-      Value: `C:\path\to\wherever\your\vcpkg\folder\is`
+## Runtime requirements
 
-## To build
-- Clone this repository using git OR download it as a .zip
-- Replace the code in "root/build/debug/vcpkg_installed/x64-windows-static/include/RE/M/MagicTarget.h" with the version in [CommonLibVR](https://github.com/alandtse/CommonLibVR/blob/vr/include/RE/M/MagicTarget.h)
+- Skyrim VR 1.4.15
+- SKSEVR 2.0.12
+- VR Address Library for SKSEVR
+- The original mod's `ThrowStuff.esp`, scripts, MCM, meshes, textures, and other
+  assets
+
+This project deliberately builds against the VR-only CommonLibSSE NG port. It
+does not claim Skyrim SE or AE compatibility.
+
+## Build requirements
+
+- Windows 10 or 11
+- Visual Studio 2022 with **Desktop development with C++**
+- CMake 3.25 or newer
+- Git
+- vcpkg
+
+The dependency revisions are pinned by `vcpkg-configuration.json`. Do not edit
+headers under `vcpkg_installed`; a clean build must work without modifying
+generated dependency files.
+
+## Clean configure and build
+
+Set `VCPKG_ROOT` to a normal vcpkg checkout, then run from a Developer
+PowerShell:
+
+```powershell
+cmake --preset windows
+cmake --build --preset debug
+cmake --build --preset release
+```
+
+The artifacts are produced under:
+
+```text
+build/windows/Debug/ThrowingStuffVR.dll
+build/windows/Debug/ThrowingStuffVR.pdb
+build/windows/Release/ThrowingStuffVR.dll
+build/windows/Release/ThrowingStuffVR.pdb
+```
+
+To prove reproducibility, delete `build/windows` and repeat all three commands.
+
+## Optional deployment
+
+Builds do not write into Skyrim or Mod Organizer by default. To deploy into a
+separate test mod, configure with an explicit mod root:
+
+```powershell
+cmake --preset windows -DTHROWINGSTUFFVR_DEPLOY_ROOT="D:/path/to/MO2/mods/Throwing Stuff VR - Local Test"
+```
+
+The DLL and its matching PDB are then copied to `SKSE/Plugins` beneath that
+root. Never point this option at the original mod when validating changes.
+
+## Versioning
+
+`project(... VERSION ...)` in `CMakeLists.txt` is the source of truth for the
+SKSE plugin version. Keep the manifest's `version-string` synchronized when
+changing it.
+
+## Test installation
+
+Package the Debug and Release builds as separate higher-priority MO2 mods. A
+test package should contain only:
+
+```text
+SKSE/Plugins/ThrowingStuffVR.dll
+SKSE/Plugins/ThrowingStuffVR.pdb
+build-info.txt
+```
+
+The original mod remains required for its ESP, MCM, scripts, and assets.

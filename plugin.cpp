@@ -1,6 +1,6 @@
 
-#include "../Include/Events.h"
-#include "../Include/Config.h"
+#include "Events.h"
+#include "Config.h"
 
 namespace logger = SKSE::log;
 

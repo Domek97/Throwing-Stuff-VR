@@ -1,6 +1,5 @@
 #pragma once
 
-#include <../Source/RE/TESDestructionStageChangedEvent.h>
 #include "../Include/BombHandler.h"
 #include "../Include/Functions.h"
 #include "../Include/Events.h"
