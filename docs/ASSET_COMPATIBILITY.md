@@ -1,7 +1,11 @@
 # Asset compatibility
 
-The DLL does not redistribute the original mod's ESP, scripts, MCM, meshes, or
-textures. Those assets remain a runtime dependency.
+`Data/ThrowStuff.esp` is a full replacement for the February 2025 VR port
+plugin. It retains that plugin's gameplay records and adds the MCM records
+required by the 28 February native source. It is not a patch ESP.
+
+The original mod remains a runtime dependency for meshes, textures, and
+gameplay scripts not owned by this repository.
 
 ## Required gameplay forms
 
@@ -30,9 +34,23 @@ is logged and gameplay event processing remains disabled.
 
 ## Required MCM contract
 
-The companion asset package must provide the seven globals and Papyrus mapping
-listed in the README. In particular, confirm that the shipped ESP intentionally
-uses the historical EditorID `_SOL_breakingDispelsInvis`.
+The repository-owned asset package provides the seven globals and Papyrus
+mapping listed in the README. The shipped ESP intentionally uses the historical
+EditorID `_SOL_breakingDispelsInvis`.
+
+The `_SOL_MCMQuest` record is Start Game Enabled and Run Once. It attaches
+`_SOL_MCM`, binds all seven globals, and uses a forced Player alias carrying
+SkyUI's `SKI_PlayerLoadGameAlias` script. The global defaults are:
+
+```text
+_SOL_preventingHits            0
+_SOL_onlyPlayerHits            1
+_SOL_chainExplosions           1
+_SOL_potionChainExplosions     0
+_SOL_followersGetAngry         0
+_SOL_breakingIsCrime           1
+_SOL_breakingDispelsInvis      1
+```
 
 Do not describe a package as MCM-ready until its ESP and `_SOL_NativeScript`
 have been inspected together and the index mapping 1–7 has been exercised in

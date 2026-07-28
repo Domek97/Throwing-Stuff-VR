@@ -8,6 +8,7 @@ Run from a clean checkout:
 cmake --preset windows
 cmake --build --preset debug
 cmake --build --preset release
+dotnet build tools/BuildMcmPlugin/BuildMcmPlugin.csproj -c Release
 git diff --check
 ```
 
@@ -29,6 +30,8 @@ At minimum verify:
 - Removing a required form/global logs its exact EditorID and disables gameplay
   processing without crashing.
 - New games and existing saves load all seven MCM globals.
+- The “Throwing Stuff VR” page appears in SkyUI MCM after registration.
+- Resetting every toggle reproduces the documented INI-derived defaults.
 - MCM changes for indices 1–7 affect behaviour immediately and an invalid index
   is ignored with a warning.
 - `preventHits`, `onlyPlayerHits`, chain explosions, follower anger, crime, and

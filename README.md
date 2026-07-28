@@ -8,8 +8,7 @@ Skyrim VR.
 - Skyrim VR 1.4.15
 - SKSEVR 2.0.12
 - VR Address Library for SKSEVR
-- The original mod's `ThrowStuff.esp`, scripts, MCM, meshes, textures, and other
-  assets
+- The original mod's meshes, textures, and legacy gameplay scripts
 
 This project deliberately builds against the VR-only CommonLibSSE NG port. It
 does not claim Skyrim SE or AE compatibility.
@@ -70,15 +69,23 @@ changing it.
 ## Test installation
 
 Package the Debug and Release builds as separate higher-priority MO2 mods. A
-test package should contain only:
+PR2 test package contains the native artifacts and replacement MCM assets:
 
 ```text
+ThrowStuff.esp
+Scripts/_SOL_MCM.pex
+Scripts/_SOL_NativeScript.pex
+Source/Scripts/_SOL_MCM.psc
+Source/Scripts/_SOL_NativeScript.psc
 SKSE/Plugins/ThrowingStuffVR.dll
 SKSE/Plugins/ThrowingStuffVR.pdb
 build-info.txt
 ```
 
-The original mod remains required for its ESP, MCM, scripts, and assets.
+Install it at higher priority than the original mod and the February 2025 VR
+port. The original mod remains required for meshes, textures, and gameplay
+scripts not owned by this repository. `ThrowStuff.esp` is a full replacement
+plugin, not a patch ESP.
 
 ## MCM integration contract
 
@@ -95,10 +102,11 @@ _SOL_breakingIsCrime
 _SOL_breakingDispelsInvis
 ```
 
-The MCM Papyrus package must register `_SOL_NativeScript` and call
-`SetValue(index, value)` with indices 1–7 in the same order. Missing globals
-are logged by exact EditorID and gameplay processing remains disabled. Invalid
-indices are ignored with a warning.
+`Data/ThrowStuff.esp`, `Data/Source/Scripts/_SOL_MCM.psc`, and the compiled PEX
+files implement this contract. `_SOL_NativeScript.SetValue(index, value)` uses
+indices 1–7 in the same order. Missing globals are logged by exact EditorID and
+gameplay processing remains disabled. Invalid indices are ignored with a
+warning.
 
 See [`docs/ASSET_COMPATIBILITY.md`](docs/ASSET_COMPATIBILITY.md) for the
 required ESP layout and [`docs/TESTING.md`](docs/TESTING.md) for the Skyrim VR
