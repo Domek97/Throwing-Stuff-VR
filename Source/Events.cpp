@@ -1,117 +1,176 @@
-#pragma once
+#include "Events.h"
 
-#include <../Source/RE/TESDestructionStageChangedEvent.h>
-#include "../Include/BombHandler.h"
-#include "../Include/Functions.h"
-#include "../Include/Events.h"
-#include "../Include/Config.h"
+#include "BombHandler.h"
+#include "Config.h"
+#include "Functions.h"
 
-
-RE::BSEventNotifyControl ObjectEventSink::ProcessEvent(const RE::TESHitEvent* event, RE::BSTEventSource<RE::TESHitEvent>*) {
-    // Functions::objectHitId = event->source;
-    RE::BGSExplosion* sourceExplosion = RE::TESForm::LookupByID<RE::BGSExplosion>(event->source);
-    RE::Actor* causePtr;
-    if (event->cause != nullptr) {
-        causePtr = RE::TESForm::LookupByID<RE::Actor>(event->cause->formID);
+namespace {
+    RE::MagicCaster* GetInstantCaster(RE::Actor* actor) {
+        return actor
+                   ? actor->GetMagicCaster(RE::MagicSystem::CastingSource::kInstant)
+                   : nullptr;
     }
-    RE::TESForm* sourceForm = RE::TESForm::LookupByID(event->source);
-    // only process onhit and set explodeCheck for items that are destructible
+
+    bool IsUnequippedProjectileSource(RE::FormID source) {
+        auto* player = RE::PlayerCharacter::GetSingleton();
+        if (!player) {
+            return true;
+        }
+
+        const auto* left = player->GetEquippedObject(true);
+        const auto* right = player->GetEquippedObject(false);
+        return (!left || left->GetFormID() != source) &&
+               (!right || right->GetFormID() != source);
+    }
+}
+
+RE::BSEventNotifyControl ObjectEventSink::ProcessEvent(
+    const RE::TESHitEvent* event,
+    RE::BSTEventSource<RE::TESHitEvent>*) {
+    if (!event || !Config::IsReady() || !event->target) {
+        return RE::BSEventNotifyControl::kContinue;
+    }
+
+    auto* targetBase = event->target->GetBaseObject();
+    if (!targetBase) {
+        logger::debug("Ignoring hit event with no target base object");
+        return RE::BSEventNotifyControl::kContinue;
+    }
+
+    const auto targetID = event->target->GetFormID();
+    auto* sourceForm = event->source ? RE::TESForm::LookupByID(event->source) : nullptr;
+    auto* sourceExplosion = sourceForm ? sourceForm->As<RE::BGSExplosion>() : nullptr;
+    const bool sourceIsExplosion = Functions::isExplosion(event->source);
+    auto* causeActor = event->cause ? event->cause->As<RE::Actor>() : nullptr;
+
     if (Functions::hasDestruction(event->target) ||
-        Functions::HasKeyword(event->target->GetBaseObject(), "VendorItemSoulGem")) {
-        #ifdef _DEBUG
-        logger::info("onhit {}", event->target->GetFormID());
-        #endif
-        // if item with gold value is hit and we are preventing hits, set hitcheck
-        if (event->source != NULL &&
-            (event->target->GetBaseObject()->GetGoldValue() > -1 ||
-                Functions::isCoinPurse(event->target->GetBaseObject())) &&
+        Functions::HasKeyword(targetBase, "VendorItemSoulGem")) {
+#ifdef _DEBUG
+        logger::info("onhit {:08X}", targetID);
+#endif
+
+        const bool shouldPrevent =
+            event->source != 0 &&
+            (targetBase->GetGoldValue() > -1 || Functions::isCoinPurse(targetBase)) &&
             (Config::preventingHits ||
-             (event->cause != nullptr && !event->cause->IsPlayerRef() && Config::onlyPlayerHits)) &&
-            (sourceExplosion == nullptr || sourceExplosion->data.damage > 0)) {
-            Functions::hitCheck.insert(event->target->formID);
+             (event->cause && !event->cause->IsPlayerRef() && Config::onlyPlayerHits)) &&
+            (!sourceExplosion || sourceExplosion->data.damage > 0.0F);
+
+        if (shouldPrevent) {
+            Functions::TrackPreventedHit(targetID);
         }
-        #ifdef _DEBUG
+#ifdef _DEBUG
         else {
-            logger::info("hitcheck not set. source {}, target {}, type {}", sourceForm->GetName(),
-                            event->target->GetName(), sourceForm->GetFormType());
+            logger::info(
+                "hitcheck not set. sourceID {:08X}, targetID {:08X}",
+                event->source,
+                targetID);
         }
-        #endif
-        // if the player hits with a spell, we want the aoe to explode items too. OnDestructionChanged only
-        // triggers on items when directly hit by spells
+#endif
+
         if (Functions::explosionAllowed(event->source, event->target, event->cause)) {
-            if (event->cause == nullptr) {
-                BombHandler::Explode(event->target, BombHandler::chainExplosionCause);
-            } else {
+            auto* explosionCause =
+                causeActor ? causeActor : Functions::ResolveChainExplosionCause();
+            if (causeActor) {
+                Functions::SetChainExplosionCause(causeActor);
                 if (Config::throwingDispelsInvis) {
-                    Functions::DispelInvisibility(event->cause->As<RE::Actor>(), false);
+                    Functions::DispelInvisibility(causeActor, false);
                 }
-                BombHandler::chainExplosionCause = causePtr->As<RE::Actor>();
-                BombHandler::Explode(event->target, causePtr);
             }
+            BombHandler::Explode(event->target, explosionCause);
         }
-        // if source explosion doesn't do dmg, onDestructionStageChanged won't be called so don't want to set
-        // explodeCheck
-        if (!Functions::allowChainExplosion(event->target->formID) && sourceExplosion != nullptr &&
-            Functions::isExplosion(event->source) && sourceExplosion->data.damage > 0) {
-            Functions::explodeCheck = true;
+
+        if (sourceExplosion && sourceIsExplosion &&
+            !Functions::allowChainExplosion(event->source) &&
+            sourceExplosion->data.damage > 0.0F) {
+            Functions::MarkForcedExplosion(targetID);
         }
-        // prevent spell aoes from marking hitcheck
-        if (event->cause == nullptr && !Functions::isExplosion(event->source)) {
-            Functions::hitCheck.erase(event->target->formID);
+
+        if (!event->cause && !sourceIsExplosion) {
+            Functions::ForgetPreventedHit(targetID);
         }
-    } else if (sourceForm != nullptr &&
-                (Functions::HasKeyword(sourceForm, "WeaponMaterialSilver") ||
-                Functions::HasKeyword(sourceForm, "MaterialSilver") ||
-                Functions::HasKeyword(sourceForm, "MaterialHoly")) &&
-                (RE::PlayerCharacter::GetSingleton()->GetEquippedObject(true) == NULL ||
-                RE::PlayerCharacter::GetSingleton()->GetEquippedObject(true)->formID != event->source) &&
-                (RE::PlayerCharacter::GetSingleton()->GetEquippedObject(false) == NULL ||
-                RE::PlayerCharacter::GetSingleton()->GetEquippedObject(false)->formID != event->source)) {
-        event->cause->GetMagicCaster(RE::MagicSystem::CastingSource::kInstant)
-            ->CastSpellImmediate(Functions::SilverSpell, false, event->target->As<RE::Actor>(), 1.0f, false, 0.0f,
-                                    nullptr);
-    } else if (sourceForm != nullptr && Functions::HasKeyword(sourceForm, "isHeartstone")) {
-        event->cause->GetMagicCaster(RE::MagicSystem::CastingSource::kInstant)
-            ->CastSpellImmediate(Functions::HeartSpell, false, event->target->As<RE::Actor>(), 1.0f, false, 0.0f,
-                                    nullptr);
-        if (event->target->As<RE::Actor>()->GetRace()->HasKeywordString("ActorTypeDwarven")) {
-            BombHandler::heartstoneHit = true;
+        return RE::BSEventNotifyControl::kContinue;
+    }
+
+    auto* targetActor = event->target->As<RE::Actor>();
+    auto* caster = GetInstantCaster(causeActor);
+    if (!sourceForm || !targetActor || !caster) {
+        return RE::BSEventNotifyControl::kContinue;
+    }
+
+    const bool silverSource =
+        Functions::HasKeyword(sourceForm, "WeaponMaterialSilver") ||
+        Functions::HasKeyword(sourceForm, "MaterialSilver") ||
+        Functions::HasKeyword(sourceForm, "MaterialHoly");
+    if (silverSource && Functions::SilverSpell &&
+        IsUnequippedProjectileSource(event->source)) {
+        caster->CastSpellImmediate(
+            Functions::SilverSpell,
+            false,
+            targetActor,
+            1.0F,
+            false,
+            0.0F,
+            nullptr);
+        return RE::BSEventNotifyControl::kContinue;
+    }
+
+    if (Functions::HeartSpell && Functions::HasKeyword(sourceForm, "isHeartstone")) {
+        caster->CastSpellImmediate(
+            Functions::HeartSpell,
+            false,
+            targetActor,
+            1.0F,
+            false,
+            0.0F,
+            nullptr);
+
+        auto* race = targetActor->GetRace();
+        if (race && race->HasKeywordString("ActorTypeDwarven")) {
+            Functions::MarkHeartstoneHit(targetID);
         }
     }
+
     return RE::BSEventNotifyControl::kContinue;
 }
 
-RE::BSEventNotifyControl ObjectEventSink::ProcessEvent(const RE::TESDestructionStageChangedEvent* event, RE::BSTEventSource<RE::TESDestructionStageChangedEvent>*) {
-    // if (!(Functions::onlyExplodeOnHit) || event->target->GetBaseObject()->formID == Functions::objectHitId) {
-    #ifdef _DEBUG
-    logger::info("destructionstagechanged {}", event->target->GetFormID());
-    #endif
-    if (!Functions::hitCheck.contains((event->target->formID)) || Functions::explodeCheck) {
-        #ifdef _DEBUG
-        logger::info("DESTRUCTION!!");
-        #endif
-        BombHandler::chainExplosionCause = RE::PlayerCharacter::GetSingleton()->As<RE::Actor>();
-        if (Config::throwingDispelsInvis &&
-            !RE::PlayerCharacter::GetSingleton()->AsMagicTarget()->GetActiveEffectList()->empty()) {
-            Functions::DispelInvisibility(RE::PlayerCharacter::GetSingleton()->As<RE::Actor>(), false);
+RE::BSEventNotifyControl ObjectEventSink::ProcessEvent(
+    const RE::TESDestructionStageChangedEvent* event,
+    RE::BSTEventSource<RE::TESDestructionStageChangedEvent>*) {
+    if (!event || !Config::IsReady() || !event->target ||
+        !event->target->GetBaseObject()) {
+        return RE::BSEventNotifyControl::kContinue;
+    }
+
+    const auto targetID = event->target->GetFormID();
+#ifdef _DEBUG
+    logger::info("destructionstagechanged {:08X}", targetID);
+#endif
+
+    const bool prevented = Functions::ConsumePreventedHit(targetID);
+    const bool forced = Functions::ConsumeForcedExplosion(targetID);
+    if (!prevented || forced) {
+        auto* player = RE::PlayerCharacter::GetSingleton();
+        auto* playerActor = player ? player->As<RE::Actor>() : nullptr;
+        Functions::SetChainExplosionCause(playerActor);
+        if (playerActor && Config::throwingDispelsInvis) {
+            Functions::DispelInvisibility(playerActor, false);
         }
-        BombHandler::Explode(event->target, RE::PlayerCharacter::GetSingleton()->As<RE::Actor>());
-        // Functions::objectHitId = -1;
-
+        BombHandler::Explode(event->target, playerActor);
     }
-    #ifdef _DEBUG
+#ifdef _DEBUG
     else {
-        logger::info("prevented destruction - explodecheck {} hitcheck {}", Functions::explodeCheck,
-                        Functions::hitCheck.contains(event->target->formID));
+        logger::info(
+            "prevented destruction - forced {} hitcheck {}",
+            forced,
+            prevented);
     }
-    #endif
-    Functions::explodeCheck = false;
-    Functions::hitCheck.erase(event->target->formID);
+#endif
 
-    if (BombHandler::heartstoneHit && Functions::HasKeyword(event->target->As<RE::TESForm>(), "isHeartstone")) {
+    if (Functions::ConsumeHeartstoneHit(targetID) &&
+        Functions::HasKeyword(event->target->GetBaseObject(), "isHeartstone")) {
         BombHandler::DestroyBomb(event->target);
-        BombHandler::heartstoneHit = false;
     }
-    //}
+
     return RE::BSEventNotifyControl::kContinue;
 }

@@ -1,15 +1,10 @@
 #pragma once
-#include <unordered_set>
+
+#include <string_view>
 
 namespace logger = SKSE::log;
 
 namespace Functions {
-
-    extern bool isDelete;
-    extern std::unordered_set<RE::FormID> hitCheck;  // used when preventing hits
-    extern bool explodeCheck;
-    // extern int objectHitId;
-
     extern RE::BGSListForm* explosionFormList;
     extern RE::BGSListForm* chainableExplosionsFormList;
     extern RE::TESObjectMISC* marker;
@@ -22,17 +17,28 @@ namespace Functions {
     extern RE::SpellItem* SilverSpell;
     extern RE::SpellItem* HeartSpell;
 
-    // a_form: the item whose keywords we're checking
-    // a_keyword: the keyword we're comparing against
-    bool HasKeyword(RE::TESForm* a_form, std::string a_keyword);
-    // if chaining explosions option is set, return true if we're not chaining potions and formId is not alcohol, blood,
-    // potion or poison - or if we are chaining potions
-    bool allowChainExplosion(RE::FormID a_formId);
+    bool HasKeyword(const RE::TESForm* form, std::string_view editorID);
+    bool allowChainExplosion(RE::FormID sourceFormID);
+    bool isExplosion(RE::FormID formID);
+    bool isCoinPurse(const RE::TESForm* form);
+    bool hasDestruction(const RE::TESObjectREFRPtr& target);
+    void DispelInvisibility(RE::Actor* actor, bool force);
+    bool explosionAllowed(
+        RE::FormID source,
+        const RE::TESObjectREFRPtr& target,
+        const RE::TESObjectREFRPtr& cause);
 
-    bool isExplosion(RE::FormID a_formId);
-    bool isCoinPurse(RE::TESForm* a_form);
+    void TrackPreventedHit(RE::FormID targetID);
+    bool ConsumePreventedHit(RE::FormID targetID);
+    void ForgetPreventedHit(RE::FormID targetID);
 
-    bool hasDestruction(RE::TESObjectREFRPtr a_target);
-    void DispelInvisibility(RE::Actor* a_actor, bool a_force);
-    bool explosionAllowed(RE::FormID source, RE::TESObjectREFRPtr target, RE::TESObjectREFRPtr cause);
+    void MarkForcedExplosion(RE::FormID targetID);
+    bool ConsumeForcedExplosion(RE::FormID targetID);
+
+    void MarkHeartstoneHit(RE::FormID targetID);
+    bool ConsumeHeartstoneHit(RE::FormID targetID);
+
+    void SetChainExplosionCause(RE::Actor* actor);
+    RE::Actor* ResolveChainExplosionCause();
+    void ClearEventState();
 }

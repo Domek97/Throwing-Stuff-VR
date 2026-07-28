@@ -1,9 +1,6 @@
 #pragma once
-#include <SimpleIni.h>
 
 namespace Config {
-    extern CSimpleIniA ini;
-
     extern bool preventingHits;
     extern bool onlyPlayerHits;
     extern bool chainExplosions;
@@ -14,8 +11,9 @@ namespace Config {
     // extern bool onlyExplodeOnHit;
 
     void SetupLog();
-    void InitValues();
+    bool InitValues();
+    bool IsReady();
     void SetValue(RE::StaticFunctionTag* base, int index, int value);
     bool RegisterFuncs(RE::BSScript::IVirtualMachine* vm);
-    void LoadGlobals();
+    bool LoadGlobals();
 }

@@ -1,128 +1,251 @@
-#pragma once
-#include "../Include/Functions.h"
-#include "../Include/Config.h"
+#include "Functions.h"
+
+#include "Config.h"
+
+#include <array>
+#include <deque>
+#include <unordered_map>
 #include <unordered_set>
 
-
-namespace logger = SKSE::log;
-
 namespace Functions {
-    
+    RE::BGSListForm* explosionFormList = nullptr;
+    RE::BGSListForm* chainableExplosionsFormList = nullptr;
+    RE::TESObjectMISC* marker = nullptr;
+    RE::TESObjectMISC* GoldCoin = nullptr;
+    RE::TESObjectACTI* OilPool = nullptr;
+    RE::SpellItem* BlameSpell = nullptr;
+    RE::SpellItem* SilverSpell = nullptr;
+    RE::SpellItem* HeartSpell = nullptr;
+    RE::BGSExplosion* ImpulseSm = nullptr;
+    RE::BGSExplosion* ImpulseTiny = nullptr;
 
-    bool isDelete = false;
-    std::unordered_set<RE::FormID> hitCheck;  // used when preventing hits
-    bool explodeCheck = false; // used when preventing chain explosions
+    namespace {
+        constexpr std::size_t kMaximumPendingHits = 512;
+        constexpr std::uint64_t kMaximumPendingHitAge = 4096;
 
-    //int objectHitId = -1;
+        std::uint64_t eventSequence = 0;
+        std::unordered_map<RE::FormID, std::uint64_t> preventedHits;
+        std::deque<std::pair<RE::FormID, std::uint64_t>> preventedHitOrder;
+        std::unordered_set<RE::FormID> forcedExplosionTargets;
+        std::unordered_set<RE::FormID> heartstoneTargets;
+        RE::FormID chainExplosionCauseID = 0;
 
-    RE::BGSListForm* explosionFormList;
-    RE::BGSListForm* chainableExplosionsFormList;
-    RE::TESObjectMISC* marker;
-    RE::TESObjectMISC* GoldCoin;
-    RE::TESObjectACTI* OilPool;
-    RE::SpellItem* BlameSpell;
-    RE::SpellItem* SilverSpell;
-    RE::SpellItem* HeartSpell;
-    RE::BGSExplosion* ImpulseSm;
-    RE::BGSExplosion* ImpulseTiny;
+        void InsertBounded(std::unordered_set<RE::FormID>& targets, RE::FormID targetID) {
+            if (!targetID) {
+                return;
+            }
+            if (targets.size() >= kMaximumPendingHits && !targets.contains(targetID)) {
+                targets.erase(targets.begin());
+            }
+            targets.insert(targetID);
+        }
 
-    // a_form: the item whose keywords we're checking
-    // a_keyword: the keyword we're comparing against
-    bool HasKeyword(RE::TESForm* a_form, std::string a_keyword) {
-        const auto keywordForm = a_form->As<RE::BGSKeywordForm>();
-        std::string name = a_form->GetName();
-        if (keywordForm != NULL) {
-            std::span<RE::BGSKeyword*> keywords = keywordForm->GetKeywords();
-            for (RE::BGSKeyword* keyword : keywords) {
-                if (keyword->GetFormEditorID() == a_keyword) {
-                    return true;
+        void PrunePreventedHits() {
+            while (!preventedHitOrder.empty()) {
+                const auto [formID, sequence] = preventedHitOrder.front();
+                const auto current = preventedHits.find(formID);
+                const bool staleEntry =
+                    current == preventedHits.end() || current->second != sequence;
+                const bool tooOld = eventSequence - sequence > kMaximumPendingHitAge;
+                const bool tooMany = preventedHits.size() > kMaximumPendingHits;
+                if (!staleEntry && !tooOld && !tooMany) {
+                    break;
                 }
+
+                if (!staleEntry) {
+                    preventedHits.erase(current);
+                }
+                preventedHitOrder.pop_front();
             }
         }
-
-        return false;
     }
 
-    // if chaining explosions option is true, 
-    // allow chain explosion if we are also allowing potion chains, or 
-    // if we're not allowing potion chains and formId is not alcohol, blood, potion or poison
-    bool allowChainExplosion(RE::FormID a_formId) {
-        return (Config::chainExplosions &&
-                (Config::potionChainExplosions ||
-                 (!Config::potionChainExplosions &&
-                                       a_formId != chainableExplosionsFormList->forms[0]->GetFormID() &&
-                a_formId != chainableExplosionsFormList->forms[1]->GetFormID() &&
-                a_formId != chainableExplosionsFormList->forms[8]->GetFormID() &&
-                a_formId != chainableExplosionsFormList->forms[9]->GetFormID())));
-    }
+    bool HasKeyword(const RE::TESForm* form, std::string_view editorID) {
+        if (!form) {
+            return false;
+        }
 
-    bool isExplosion(RE::FormID a_formId) { 
-        for (RE::TESForm* form : chainableExplosionsFormList->forms) {
-            if (form->GetFormID() == a_formId) {
+        const auto* keywordForm = form->As<RE::BGSKeywordForm>();
+        if (!keywordForm) {
+            return false;
+        }
+
+        for (const auto* keyword : keywordForm->GetKeywords()) {
+            if (keyword && keyword->GetFormEditorID() == editorID) {
                 return true;
-            } 
+            }
         }
         return false;
     }
 
-    bool isCoinPurse(RE::TESForm* a_form) { 
-        return Functions::HasKeyword(a_form, "PurseLarge") || Functions::HasKeyword(a_form, "PurseMedium") ||
-                Functions::HasKeyword(a_form, "PurseSmall") || Functions::HasKeyword(a_form, "onmoPurse");
-    }
-    
-    bool hasDestruction(RE::TESObjectREFRPtr a_target) {
-        RE::TESObjectMISC* targetMisc;
-        RE::AlchemyItem* targetAlchemy;
-        RE::IngredientItem* targetIngredient;
-        RE::TESFlora* targetFlora;
-        RE::TESSoulGem* targetSG;
+    bool allowChainExplosion(RE::FormID sourceFormID) {
+        if (!Config::chainExplosions || !chainableExplosionsFormList) {
+            return false;
+        }
+        if (Config::potionChainExplosions) {
+            return true;
+        }
 
-        switch (a_target->GetBaseObject()->GetFormType()) {
-            case RE::FormType::AlchemyItem:
-                targetAlchemy = a_target->GetBaseObject()->As<RE::AlchemyItem>();
-                return targetAlchemy->BGSDestructibleObjectForm::data != nullptr;
-                break;
-            case RE::FormType::Misc:
-                targetMisc = a_target->GetBaseObject()->As<RE::TESObjectMISC>();
-                return targetMisc->BGSDestructibleObjectForm::data != nullptr;
-                break;
-            case RE::FormType::Ingredient:
-                targetIngredient = a_target->GetBaseObject()->As<RE::IngredientItem>();
-                return targetIngredient->BGSDestructibleObjectForm::data != nullptr;
-                break;
-            case RE::FormType::Flora:
-                targetFlora = a_target->GetBaseObject()->As<RE::TESFlora>();
-                return targetFlora->BGSDestructibleObjectForm::data != nullptr;
-            case RE::FormType::SoulGem:
-                targetSG = a_target->GetBaseObject()->As<RE::TESSoulGem>();
-                return targetSG->BGSDestructibleObjectForm::data != nullptr;
-            default:
+        constexpr std::array<std::size_t, 4> potionIndices{ 0, 1, 8, 9 };
+        for (const auto index : potionIndices) {
+            if (index >= chainableExplosionsFormList->forms.size()) {
                 return false;
-                break;
-        }
-    }
-
-    void DispelInvisibility(RE::Actor* a_actor, bool a_force) {
-        std::vector<RE::ActiveEffect*> queued;
-        a_actor->AsMagicTarget()->VisitActiveEffects([&](RE::ActiveEffect* effect) {
-            const auto setting = effect ? effect->GetBaseObject() : nullptr;
-            if (setting && setting->HasArchetype(RE::EffectArchetypes::ArchetypeID::kInvisibility)) {
-                queued.push_back(effect);
             }
-            return RE::BSContainer::ForEachResult::kContinue;
-        });
-        for (const auto& effect : queued) {
-            effect->Dispel(a_force);
+            const auto* form = chainableExplosionsFormList->forms[index];
+            if (!form) {
+                return false;
+            }
+            if (sourceFormID == form->GetFormID()) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    bool isExplosion(RE::FormID formID) {
+        if (!formID || !chainableExplosionsFormList) {
+            return false;
+        }
+
+        for (const auto* form : chainableExplosionsFormList->forms) {
+            if (form && form->GetFormID() == formID) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    bool isCoinPurse(const RE::TESForm* form) {
+        return HasKeyword(form, "PurseLarge") || HasKeyword(form, "PurseMedium") ||
+               HasKeyword(form, "PurseSmall") || HasKeyword(form, "onmoPurse");
+    }
+
+    bool hasDestruction(const RE::TESObjectREFRPtr& target) {
+        if (!target) {
+            return false;
+        }
+
+        const auto* base = target->GetBaseObject();
+        if (!base) {
+            return false;
+        }
+
+        switch (base->GetFormType()) {
+        case RE::FormType::AlchemyItem: {
+            const auto* item = base->As<RE::AlchemyItem>();
+            return item && item->BGSDestructibleObjectForm::data;
+        }
+        case RE::FormType::Misc: {
+            const auto* item = base->As<RE::TESObjectMISC>();
+            return item && item->BGSDestructibleObjectForm::data;
+        }
+        case RE::FormType::Ingredient: {
+            const auto* item = base->As<RE::IngredientItem>();
+            return item && item->BGSDestructibleObjectForm::data;
+        }
+        case RE::FormType::Flora: {
+            const auto* item = base->As<RE::TESFlora>();
+            return item && item->BGSDestructibleObjectForm::data;
+        }
+        case RE::FormType::SoulGem: {
+            const auto* item = base->As<RE::TESSoulGem>();
+            return item && item->BGSDestructibleObjectForm::data;
+        }
+        default:
+            return false;
         }
     }
 
-    // prevent the explosion if we are preventing hits and source is not an explosion
-    // otherwise, allow if the source is an explosion and the chain explosion is allowed or is a soulgem, and
-    // if the player is the cause, or the cause is somebody other than the player and we are not only registering player hits
-    bool explosionAllowed(RE::FormID source, RE::TESObjectREFRPtr target, RE::TESObjectREFRPtr cause) {
-        return !(Config::ini.GetBoolValue("Settings", "preventHits") && !isExplosion(source)) &&
-               ((isExplosion(source) && allowChainExplosion(source)) ||
-                HasKeyword(target->GetBaseObject(), "VendorItemSoulGem")) &&
-               ((Config::onlyPlayerHits && cause == nullptr || (cause != nullptr && cause->IsPlayerRef())) || !Config::onlyPlayerHits);
+    void DispelInvisibility(RE::Actor* actor, bool force) {
+        if (!actor) {
+            return;
+        }
+        actor->DispelEffectsWithArchetype(
+            RE::EffectArchetypes::ArchetypeID::kInvisibility, force);
+    }
+
+    bool explosionAllowed(
+        RE::FormID source,
+        const RE::TESObjectREFRPtr& target,
+        const RE::TESObjectREFRPtr& cause) {
+        if (!target || !target->GetBaseObject()) {
+            return false;
+        }
+
+        const bool sourceIsExplosion = isExplosion(source);
+        if (Config::preventingHits && !sourceIsExplosion) {
+            return false;
+        }
+
+        const bool soulGem = HasKeyword(target->GetBaseObject(), "VendorItemSoulGem");
+        if (!(sourceIsExplosion && allowChainExplosion(source)) && !soulGem) {
+            return false;
+        }
+
+        if (!Config::onlyPlayerHits) {
+            return true;
+        }
+
+        // Chain-explosion hit events can omit cause. Other null-cause inputs,
+        // including zero-source environment hits, are not treated as player hits.
+        return (cause && cause->IsPlayerRef()) || (!cause && sourceIsExplosion);
+    }
+
+    void TrackPreventedHit(RE::FormID targetID) {
+        if (!targetID) {
+            return;
+        }
+        const auto sequence = ++eventSequence;
+        preventedHits[targetID] = sequence;
+        preventedHitOrder.emplace_back(targetID, sequence);
+        PrunePreventedHits();
+    }
+
+    bool ConsumePreventedHit(RE::FormID targetID) {
+        ++eventSequence;
+        const bool found = preventedHits.erase(targetID) > 0;
+        PrunePreventedHits();
+        return found;
+    }
+
+    void ForgetPreventedHit(RE::FormID targetID) {
+        ++eventSequence;
+        preventedHits.erase(targetID);
+        PrunePreventedHits();
+    }
+
+    void MarkForcedExplosion(RE::FormID targetID) {
+        InsertBounded(forcedExplosionTargets, targetID);
+    }
+
+    bool ConsumeForcedExplosion(RE::FormID targetID) {
+        return forcedExplosionTargets.erase(targetID) > 0;
+    }
+
+    void MarkHeartstoneHit(RE::FormID targetID) {
+        InsertBounded(heartstoneTargets, targetID);
+    }
+
+    bool ConsumeHeartstoneHit(RE::FormID targetID) {
+        return heartstoneTargets.erase(targetID) > 0;
+    }
+
+    void SetChainExplosionCause(RE::Actor* actor) {
+        chainExplosionCauseID = actor ? actor->GetFormID() : 0;
+    }
+
+    RE::Actor* ResolveChainExplosionCause() {
+        return chainExplosionCauseID
+                   ? RE::TESForm::LookupByID<RE::Actor>(chainExplosionCauseID)
+                   : nullptr;
+    }
+
+    void ClearEventState() {
+        eventSequence = 0;
+        preventedHits.clear();
+        preventedHitOrder.clear();
+        forcedExplosionTargets.clear();
+        heartstoneTargets.clear();
+        chainExplosionCauseID = 0;
     }
 }

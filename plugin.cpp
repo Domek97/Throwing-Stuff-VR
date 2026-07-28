@@ -1,6 +1,7 @@
 
-#include "../Include/Events.h"
-#include "../Include/Config.h"
+#include "Events.h"
+#include "Config.h"
+#include "Functions.h"
 
 namespace logger = SKSE::log;
 
@@ -16,10 +17,17 @@ SKSEPluginLoad(const SKSE::LoadInterface* skse) {
     eventSourceHolder->AddEventSink<RE::TESDestructionStageChangedEvent>(eventSink);
     
     SKSE::GetMessagingInterface()->RegisterListener([](SKSE::MessagingInterface::Message* message) {
+        if (!message) {
+            return;
+        }
+
         if (message->type == SKSE::MessagingInterface::kDataLoaded) {
+            Functions::ClearEventState();
             Config::InitValues();
-            logger::info("finish init");
-        } else if (message->type == SKSE::MessagingInterface::kPostLoadGame) {
+            logger::info("Finished resolving data");
+        } else if (message->type == SKSE::MessagingInterface::kPostLoadGame ||
+                   message->type == SKSE::MessagingInterface::kNewGame) {
+            Functions::ClearEventState();
             Config::LoadGlobals();
         }
     });
