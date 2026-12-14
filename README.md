@@ -13,4 +13,3 @@ SKSE plugin porting Solus200's `More Interactive Objects - Throwing Stuff` to Sk
 
 ## To build
 - Clone this repository using git OR download it as a .zip
-- Replace the code in "root/build/debug/vcpkg_installed/x64-windows-static/include/RE/M/MagicTarget.h" with the version in [CommonLibVR](https://github.com/alandtse/CommonLibVR/blob/vr/include/RE/M/MagicTarget.h)
