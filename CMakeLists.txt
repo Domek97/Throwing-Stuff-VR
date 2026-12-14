@@ -30,9 +30,12 @@ endif()
 # Otherwise, you can set OUTPUT_FOLDER to any place you'd like :)
  set(OUTPUT_FOLDER "F:/FUS/mods/More Interactive Objects - Throwing Things VR Port")
 
+include_directories(${CMAKE_SOURCE_DIR}/Include ${CMAKE_SOURCE_DIR}/Source)
+find_package(directxtk CONFIG REQUIRED)
+
 # Setup your SKSE plugin as an SKSE plugin!
 find_package(CommonLibSSE CONFIG REQUIRED)
-add_commonlibsse_plugin(${PROJECT_NAME} SOURCES plugin.cpp) # <--- specifies plugin.cpp
+add_commonlibsse_plugin(${PROJECT_NAME} SOURCES plugin.cpp ${CMAKE_SOURCE_DIR}/Source/Events.cpp ${CMAKE_SOURCE_DIR}/Source/Config.cpp ${CMAKE_SOURCE_DIR}/Source/BombHandler.cpp ${CMAKE_SOURCE_DIR}/Source/Functions.cpp) # <--- specifies plugin.cpp
 target_compile_features(${PROJECT_NAME} PRIVATE cxx_std_23) # <--- use C++23 standard
 target_precompile_headers(${PROJECT_NAME} PRIVATE PCH.h) # <--- PCH.h is required!
 

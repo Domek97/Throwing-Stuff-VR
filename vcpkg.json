@@ -1,9 +1,14 @@
 {
-    "$schema": "https://raw.githubusercontent.com/microsoft/vcpkg-tool/main/docs/vcpkg.schema.json",
-    "name": "throwing-stuff-vr",
-    "version-string": "2.0.0",
-    "dependencies": [
-      "commonlibsse-ng",
-      "simpleini"
-    ]
+  "$schema": "https://raw.githubusercontent.com/microsoft/vcpkg-tool/main/docs/vcpkg.schema.json",
+  "name": "throwing-stuff-vr",
+  "version-string": "2.0.0",
+  "dependencies": [
+    "commonlibsse-ng-fork"
+  ],
+  "overrides": [
+    {
+      "name": "commonlibsse-ng-fork",
+      "version": "2025-16-03"
+    }
+  ]
 }
